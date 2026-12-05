@@ -195,23 +195,23 @@ bool sphereTriangleIntersect(const Sphere<S>& s, const Transform3<S>& tf,
 
   if(has_contact)
   {
-    Vector3<S> contact_to_center = contact_point - center;
-    S distance_sqr = contact_to_center.squaredNorm();
+    Vector3<S> center_to_contact = contact_point - center;
+    S distance_sqr = center_to_contact.squaredNorm();
 
     if(distance_sqr < radius_with_threshold * radius_with_threshold)
     {
       if(distance_sqr > 0)
       {
         S distance = std::sqrt(distance_sqr);
-        if(normal_) *normal_ = contact_to_center.normalized();
+        if(normal_) *normal_ = center_to_contact / distance;
         if(contact_points) *contact_points = contact_point;
-        if(penetration_depth) *penetration_depth = -(radius - distance);
+        if(penetration_depth) *penetration_depth = radius - distance;
       }
       else
       {
         if(normal_) *normal_ = -normal;
         if(contact_points) *contact_points = contact_point;
-        if(penetration_depth) *penetration_depth = -radius;
+        if(penetration_depth) *penetration_depth = radius;
       }
 
       return true;
