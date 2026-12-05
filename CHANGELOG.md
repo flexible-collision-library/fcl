@@ -4,6 +4,9 @@
 
   * Macosx is no longer part of CI. [659](https://github.com/flexible-collision-library/fcl/pull/659)
       * See Issue [661](https://github.com/flexible-collision-library/fcl/issues/661) on how to restore it.
+  * `sphereTriangleIntersect` reports the penetration depth as a positive value, like every other
+    primitive pair; it was negative, so a sphere-mesh contact from `collide()` had a negative
+    `penetration_depth`. Code that negated it to compensate must stop doing so.
 
 ### FCL 0.7.0 (2021-09-09)
 
