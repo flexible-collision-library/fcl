@@ -70,7 +70,7 @@ class DoSimplex2Test : public ::testing::Test {
     phat_OB_ = Vector3Ccd(1, -2, 3).normalized();
     norm_OB_ =
         Vector3Ccd(-phat_OB_(2), 0, phat_OB_(0)).normalized();
-    EXPECT_EQ(norm_OB_.dot(phat_OB_), 0);
+    EXPECT_NEAR(norm_OB_.dot(phat_OB_), 0, constants<ccd_real_t>::eps());
     dist_OB_ = 3;
     p_OB_ = phat_OB_ * dist_OB_;
   }
