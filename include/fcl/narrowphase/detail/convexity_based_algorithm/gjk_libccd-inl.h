@@ -44,6 +44,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "fcl/common/unused.h"
@@ -1324,7 +1325,10 @@ static void ComputeVisiblePatchRecursive(
   ccd_pt_edge_t* edge = f.edge[edge_index];
 
   ccd_pt_face_t* g = edge->faces[0] == &f ? edge->faces[1] : edge->faces[0];
-  assert(g != nullptr);
+  if (g == nullptr) {
+    FCL_THROW_FAILED_AT_THIS_CONFIGURATION(
+        "The polytope has an edge with only one face");
+  }
 
   bool is_visible = visible_faces->count(g) > 0;
   bool is_hidden = hidden_faces->count(g) > 0;
@@ -1542,7 +1546,10 @@ static int expandPolytope(ccd_pt_t *polytope, ccd_pt_el_t *el,
 
   // Now remove all the obsolete edges.
   for (const auto& e : internal_edges) {
-    ccdPtDelEdge(polytope, e);
+    if (ccdPtDelEdge(polytope, e) != 0) {
+      FCL_THROW_FAILED_AT_THIS_CONFIGURATION(
+          "An internal edge of the visible patch still has a face");
+    }
   }
 
   // Note: this does not delete any vertices that were on the interior of the
@@ -1564,7 +1571,9 @@ static int expandPolytope(ccd_pt_t *polytope, ccd_pt_el_t *el,
   // on border_edges. map_vertex_to_new_edge maps a vertex on the silhouette
   // edges to a new edge, with one end being the new vertex, and the other end
   // being that vertex on the silhouette edges.
-  std::unordered_map<ccd_pt_vertex_t*, ccd_pt_edge_t*> map_vertex_to_new_edge;
+  // The second value counts the border edges at that vertex.
+  std::unordered_map<ccd_pt_vertex_t*, std::pair<ccd_pt_edge_t*, int>>
+      map_vertex_to_new_edge;
   // The new edges and faces are appended to the polytope's lists in the order
   // the border edges are visited, and later queries (e.g., the nearest face,
   // whose near-ties libccd breaks by list order) depend on that order. Iterating
@@ -1581,13 +1590,22 @@ static int expandPolytope(ccd_pt_t *polytope, ccd_pt_el_t *el,
         // This edge has not been added yet.
         e[i] = ccdPtAddEdge(polytope, new_vertex, border_edge->vertex[i]);
         map_vertex_to_new_edge.emplace_hint(it, border_edge->vertex[i],
-                                            e[i]);
+                                            std::make_pair(e[i], 1));
       } else {
-        e[i] = it->second;
+        e[i] = it->second.first;
+        ++it->second.second;
       }
     }
     // Now add the face.
     ccdPtAddFace(polytope, border_edge, e[0], e[1]);
+  }
+  // The border must be a simple loop; otherwise ccdPtAddFace() has silently
+  // replaced a face of some edge.
+  for (const auto& entry : map_vertex_to_new_edge) {
+    if (entry.second.second != 2) {
+      FCL_THROW_FAILED_AT_THIS_CONFIGURATION(
+          "The visible patch's border is not a simple loop");
+    }
   }
 
   return 0;
@@ -2314,7 +2332,14 @@ static inline ccd_real_t ccdGJKSignedDist(const void* obj1, const void* obj2,
     ccd_real_t depth;
 
     ccdPtInit(&polytope);
-    int ret = __ccdEPA(obj1, obj2, ccd, &simplex, &polytope, &nearest);
+    int ret;
+    try {
+      ret = __ccdEPA(obj1, obj2, ccd, &simplex, &polytope, &nearest);
+    } catch (...) {
+      // Don't leak the polytope when EPA throws.
+      ccdPtDestroy(&polytope);
+      throw;
+    }
     if (ret == 0 && nearest)
     {
       depth = -CCD_SQRT(nearest->dist);

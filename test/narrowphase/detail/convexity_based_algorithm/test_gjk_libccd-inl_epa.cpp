@@ -766,6 +766,28 @@ GTEST_TEST(FCL_GJK_EPA, ComputeVisiblePatchColinearNewVertex) {
   CheckComputeVisiblePatchColinearNewVertex(tet2, 0.3);
 }
 
+// After a degenerate EPA iteration, the polytope can have an edge with only one
+// face. Crossing that edge must throw, not dereference the missing face.
+GTEST_TEST(FCL_GJK_EPA, ComputeVisiblePatchOpenEdge) {
+  Hexagram hex;
+  // Removing side face f(2) leaves edge e(0) of the top face with one face.
+  ccdPtDelFace(&hex.polytope(), &hex.f(2));
+  // Only the top face can be seen from P.
+  ccd_vec3_t p;
+  p.v[0] = 0;
+  p.v[1] = 0;
+  p.v[2] = 1.1;
+  std::unordered_set<ccd_pt_edge_t*> border_edges;
+  std::unordered_set<ccd_pt_face_t*> visible_faces;
+  std::unordered_set<ccd_pt_edge_t*> internal_edges;
+  std::vector<ccd_pt_edge_t*> border_edge_order;
+  FCL_EXPECT_THROWS_MESSAGE(
+      libccd_extension::ComputeVisiblePatch(
+          hex.polytope(), hex.f(0), p, &border_edges, &visible_faces,
+          &internal_edges, &border_edge_order),
+      FailedAtThisConfiguration, ".*only one face.*");
+}
+
 // Tests that the sanity check causes `ComputeVisiblePatch()` to throw in
 // debug builds.
 GTEST_TEST(FCL_GJK_EPA, ComputeVisiblePatchSanityCheck) {
@@ -1196,6 +1218,26 @@ GTEST_TEST(FCL_GJK_EPA, expandPolytope_hexagram_4_visible_faces) {
   }
   ComparePolytope(&hex.polytope(), &polytope_expected,
                   constants<ccd_real_t>::eps_34());
+}
+
+// With degenerate support points, the polytope can stop being convex, and the
+// faces visible from the new vertex can touch at a vertex. Here, v(3) is moved
+// so that only f(0) and f(5) are hidden from the new vertex, and the visible
+// patch's border passes through v(4) twice. Connecting the new vertex to that
+// border would give an edge three faces, so expandPolytope() must throw.
+GTEST_TEST(FCL_GJK_EPA, expandPolytope_pinched_visible_patch) {
+  Hexagram hex;
+  hex.v(3).v.v.v[0] = 0.8;
+  hex.v(3).v.v.v[1] = 1.4;
+  hex.v(3).v.v.v[2] = 0.65;
+  ccd_support_t newv;
+  newv.v.v[0] = 1.8;
+  newv.v.v[1] = -2.4;
+  newv.v.v[2] = 0.1;
+  FCL_EXPECT_THROWS_MESSAGE(
+      libccd_extension::expandPolytope(
+          &hex.polytope(), reinterpret_cast<ccd_pt_el_t*>(&hex.f(1)), &newv),
+      FailedAtThisConfiguration, ".*expandPolytope.*not a simple loop.*");
 }
 
 GTEST_TEST(FCL_GJK_EPA, expandPolytope_error) {
