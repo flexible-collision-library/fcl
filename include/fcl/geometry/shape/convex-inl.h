@@ -163,6 +163,17 @@ Matrix3<S> Convex<S>::computeMomentofInertia() const {
 
 //==============================================================================
 template <typename S>
+Matrix3<S> Convex<S>::computeMomentofInertiaRelatedToCOM() const {
+  // computeMomentofInertia() reports the inertia for unit mass, so the parallel
+  // axis theorem must be applied with unit mass and not with the volume, as the
+  // default implementation does.
+  const Vector3<S> com = this->computeCOM();
+  return this->computeMomentofInertia() -
+         com.squaredNorm() * Matrix3<S>::Identity() + com * com.transpose();
+}
+
+//==============================================================================
+template <typename S>
 Vector3<S> Convex<S>::computeCOM() const {
   const std::vector<Vector3<S>>& vertices = *vertices_;
   const std::vector<int>& faces = *faces_;
