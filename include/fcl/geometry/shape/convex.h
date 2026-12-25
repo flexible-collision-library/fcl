@@ -155,8 +155,13 @@ public:
   /// used for collision.
   const Vector3<S>& getInteriorPoint() const { return interior_point_; }
 
-  // Documentation inherited.
+  /// @brief Computes the inertia matrix about the geometry frame's origin,
+  /// assuming *unit mass* (and not unit density).
   Matrix3<S> computeMomentofInertia() const override;
+
+  /// @brief Computes the inertia matrix about the center of mass, assuming *unit
+  /// mass* (and not unit density).
+  Matrix3<S> computeMomentofInertiaRelatedToCOM() const override;
 
   // Documentation inherited.
   Vector3<S> computeCOM() const override;

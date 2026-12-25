@@ -529,6 +529,42 @@ GTEST_TEST(ConvexGeometry, MomentOfInertia_Cube) {
   }
 }
 
+// The inertia about the center of mass must not depend on where the geometry is
+// defined in its own frame.
+template <typename S>
+void testMomentOfInertiaOffsetCube(S scale) {
+  const Cube<S> cube(scale);
+  // The offset is proportional to the cube, so that the lost precision is the
+  // same for all scales.
+  const Vector3<S> p_WC = scale * Vector3<S>(S(0.5), S(-1), S(1.5));
+  Cube<S> offset_cube(cube);
+  Transform3<S> X_WC = Transform3<S>::Identity();
+  X_WC.translation() = p_WC;
+  offset_cube.SetPose(X_WC);
+  const Convex<S> convex = offset_cube.MakeConvex();
+
+  const S tolerance = 128 * constants<S>::eps() * scale * scale;
+  const Matrix3<S> I_com = cube.principal_inertia_tensor();
+  EXPECT_TRUE(CompareMatrices(convex.computeMomentofInertiaRelatedToCOM(),
+                              I_com, tolerance))
+      << cube.description() << "\nusing scalar: " << ScalarString<S>::value();
+
+  // The inertia about the frame's origin (parallel axis theorem, unit mass).
+  const Matrix3<S> I_origin =
+      I_com + p_WC.squaredNorm() * Matrix3<S>::Identity() -
+      p_WC * p_WC.transpose();
+  EXPECT_TRUE(CompareMatrices(convex.computeMomentofInertia(), I_origin,
+                              tolerance))
+      << cube.description() << "\nusing scalar: " << ScalarString<S>::value();
+}
+
+GTEST_TEST(ConvexGeometry, MomentOfInertia_OffsetCube) {
+  for (double scale : get_test_scales()) {
+    testMomentOfInertiaOffsetCube<double>(scale);
+    testMomentOfInertiaOffsetCube<float>(static_cast<float>(scale));
+  }
+}
+
 GTEST_TEST(ConvexGeometry, LocalAABBComputation_Tetrahedron) {
   for (double scale : get_test_scales()) {
     EquilateralTetrahedron<double> tet_d(scale);
