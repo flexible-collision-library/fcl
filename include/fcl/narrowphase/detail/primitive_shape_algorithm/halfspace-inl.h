@@ -746,6 +746,225 @@ bool halfspaceIntersect(const Halfspace<S>& s1, const Transform3<S>& tf1,
   return true;
 }
 
+//==============================================================================
+template <typename S>
+Vector3<S> halfspaceSupportPoint(const Box<S>& box, const Transform3<S>& tf,
+                                 const Vector3<S>& direction) {
+  const Vector3<S> local_direction = tf.linear().transpose() * direction;
+  Vector3<S> local_point = Vector3<S>::Zero();
+  for (int i = 0; i < 3; ++i) {
+    if (local_direction[i] > 0)
+      local_point[i] = 0.5 * box.side[i];
+    else if (local_direction[i] < 0)
+      local_point[i] = -0.5 * box.side[i];
+  }
+  return tf * local_point;
+}
+
+//==============================================================================
+template <typename S>
+Vector3<S> halfspaceSupportPoint(const Sphere<S>& sphere,
+                                 const Transform3<S>& tf,
+                                 const Vector3<S>& direction) {
+  return tf.translation() + sphere.radius * direction.normalized();
+}
+
+//==============================================================================
+template <typename S>
+Vector3<S> halfspaceSupportPoint(const Ellipsoid<S>& ellipsoid,
+                                 const Transform3<S>& tf,
+                                 const Vector3<S>& direction) {
+  const Vector3<S> local_direction = tf.linear().transpose() * direction;
+  const Vector3<S> scaled = ellipsoid.radii.cwiseProduct(local_direction);
+  const S norm = scaled.norm();
+  if (norm <= 0) return tf.translation();
+  return tf * (ellipsoid.radii.cwiseProduct(scaled) / norm);
+}
+
+//==============================================================================
+template <typename S>
+Vector3<S> halfspaceSupportPoint(const Capsule<S>& capsule,
+                                 const Transform3<S>& tf,
+                                 const Vector3<S>& direction) {
+  const Vector3<S> local_direction = tf.linear().transpose() * direction;
+  const S norm = local_direction.norm();
+  Vector3<S> local_point = Vector3<S>::Zero();
+  if (norm > 0) local_point = local_direction * (capsule.radius / norm);
+  if (local_direction[2] > 0)
+    local_point[2] += 0.5 * capsule.lz;
+  else if (local_direction[2] < 0)
+    local_point[2] -= 0.5 * capsule.lz;
+  return tf * local_point;
+}
+
+//==============================================================================
+template <typename S>
+Vector3<S> halfspaceSupportPoint(const Cylinder<S>& cylinder,
+                                 const Transform3<S>& tf,
+                                 const Vector3<S>& direction) {
+  const Vector3<S> local_direction = tf.linear().transpose() * direction;
+  const S radial_norm = std::sqrt(local_direction[0] * local_direction[0] +
+                                  local_direction[1] * local_direction[1]);
+  Vector3<S> local_point = Vector3<S>::Zero();
+  if (radial_norm > 0) {
+    local_point[0] = cylinder.radius * local_direction[0] / radial_norm;
+    local_point[1] = cylinder.radius * local_direction[1] / radial_norm;
+  }
+  if (local_direction[2] > 0)
+    local_point[2] = 0.5 * cylinder.lz;
+  else if (local_direction[2] < 0)
+    local_point[2] = -0.5 * cylinder.lz;
+  return tf * local_point;
+}
+
+//==============================================================================
+template <typename S>
+Vector3<S> halfspaceSupportPoint(const Cone<S>& cone, const Transform3<S>& tf,
+                                 const Vector3<S>& direction) {
+  const Vector3<S> local_direction = tf.linear().transpose() * direction;
+  const S half_length = 0.5 * cone.lz;
+  const S radial_norm = std::sqrt(local_direction[0] * local_direction[0] +
+                                  local_direction[1] * local_direction[1]);
+  const S apex_value = local_direction[2] * half_length;
+  const S base_value =
+      -local_direction[2] * half_length + cone.radius * radial_norm;
+  Vector3<S> local_point = Vector3<S>::Zero();
+  if (apex_value >= base_value) {
+    local_point[2] = half_length;
+  } else {
+    local_point[2] = -half_length;
+    if (radial_norm > 0) {
+      local_point[0] = cone.radius * local_direction[0] / radial_norm;
+      local_point[1] = cone.radius * local_direction[1] / radial_norm;
+    }
+  }
+  return tf * local_point;
+}
+
+//==============================================================================
+template <typename S>
+Vector3<S> halfspaceSupportPoint(const Convex<S>& convex,
+                                 const Transform3<S>& tf,
+                                 const Vector3<S>& direction) {
+  const Vector3<S> local_direction = tf.linear().transpose() * direction;
+  const auto& vertices = convex.getVertices();
+  if (vertices.empty()) return tf.translation();
+  auto best = vertices.begin();
+  S best_dot = local_direction.dot(*best);
+  for (auto it = vertices.begin() + 1; it != vertices.end(); ++it) {
+    const S dot = local_direction.dot(*it);
+    if (dot > best_dot) {
+      best_dot = dot;
+      best = it;
+    }
+  }
+  return tf * (*best);
+}
+
+//==============================================================================
+template <typename S, typename Shape>
+bool shapeHalfspaceSignedDistance(const Shape& shape,
+                                  const Transform3<S>& shape_tf,
+                                  const Halfspace<S>& halfspace,
+                                  const Transform3<S>& halfspace_tf,
+                                  S* signed_distance, Vector3<S>* shape_point,
+                                  Vector3<S>* halfspace_point) {
+  const Halfspace<S> world_halfspace = transform(halfspace, halfspace_tf);
+  const Vector3<S> direction = -world_halfspace.n;
+  const Vector3<S> p_shape = halfspaceSupportPoint(shape, shape_tf, direction);
+  const S distance = world_halfspace.signedDistance(p_shape);
+  if (signed_distance) *signed_distance = distance;
+  if (shape_point) *shape_point = p_shape;
+  if (halfspace_point)
+    *halfspace_point = p_shape - distance * world_halfspace.n;
+  return distance > 0;
+}
+
+//==============================================================================
+template <typename S>
+bool shapeHalfspaceSignedDistance(const Plane<S>& plane,
+                                  const Transform3<S>& plane_tf,
+                                  const Halfspace<S>& halfspace,
+                                  const Transform3<S>& halfspace_tf,
+                                  S* signed_distance, Vector3<S>* plane_point,
+                                  Vector3<S>* halfspace_point) {
+  const Plane<S> world_plane = transform(plane, plane_tf);
+  const Halfspace<S> world_halfspace = transform(halfspace, halfspace_tf);
+  const Vector3<S> p_plane = world_plane.d * world_plane.n;
+  const bool parallel =
+      (world_plane.n.cross(world_halfspace.n)).squaredNorm() <=
+      std::numeric_limits<S>::epsilon();
+  const S distance =
+      parallel ? world_plane.n.dot(world_halfspace.n) * world_plane.d -
+                     world_halfspace.d
+               : -std::numeric_limits<S>::max();
+  if (signed_distance) *signed_distance = distance;
+  if (plane_point) *plane_point = p_plane;
+  if (halfspace_point)
+    *halfspace_point =
+        parallel ? p_plane - distance * world_halfspace.n : p_plane;
+  return distance > 0;
+}
+
+//==============================================================================
+template <typename S>
+bool shapeHalfspaceSignedDistance(const Halfspace<S>& halfspace1,
+                                  const Transform3<S>& halfspace1_tf,
+                                  const Halfspace<S>& halfspace2,
+                                  const Transform3<S>& halfspace2_tf,
+                                  S* signed_distance,
+                                  Vector3<S>* halfspace1_point,
+                                  Vector3<S>* halfspace2_point) {
+  const Halfspace<S> world1 = transform(halfspace1, halfspace1_tf);
+  const Halfspace<S> world2 = transform(halfspace2, halfspace2_tf);
+  const bool parallel = (world1.n.cross(world2.n)).squaredNorm() <=
+                        std::numeric_limits<S>::epsilon();
+  const S dot = world1.n.dot(world2.n);
+  Vector3<S> p1 = world1.d * world1.n;
+  Vector3<S> p2 = p1;
+  S distance;
+  if (parallel && dot < 0) {
+    distance = -(world1.d + world2.d);
+    p2 = -world2.d * world1.n;
+  } else {
+    distance = -std::numeric_limits<S>::max();
+  }
+  if (signed_distance) *signed_distance = distance;
+  if (halfspace1_point) *halfspace1_point = p1;
+  if (halfspace2_point) *halfspace2_point = p2;
+  return distance > 0;
+}
+
+//==============================================================================
+template <typename S>
+bool halfspaceTriangleDistance(const Halfspace<S>& halfspace,
+                               const Transform3<S>& halfspace_tf,
+                               const Vector3<S>& P1, const Vector3<S>& P2,
+                               const Vector3<S>& P3, S* distance,
+                               Vector3<S>* halfspace_point,
+                               Vector3<S>* triangle_point) {
+  const Halfspace<S> world_halfspace = transform(halfspace, halfspace_tf);
+  const Vector3<S> vertices[3] = {P1, P2, P3};
+  int nearest = 0;
+  S signed_distance = world_halfspace.signedDistance(vertices[0]);
+  for (int i = 1; i < 3; ++i) {
+    const S d = world_halfspace.signedDistance(vertices[i]);
+    if (d < signed_distance) {
+      signed_distance = d;
+      nearest = i;
+    }
+  }
+  if (signed_distance <= 0) {
+    if (distance) *distance = -1;
+    return false;
+  }
+  if (distance) *distance = signed_distance;
+  if (triangle_point) *triangle_point = vertices[nearest];
+  if (halfspace_point)
+    *halfspace_point = vertices[nearest] - signed_distance * world_halfspace.n;
+  return true;
+}
+
 } // namespace detail
 } // namespace fcl
 
