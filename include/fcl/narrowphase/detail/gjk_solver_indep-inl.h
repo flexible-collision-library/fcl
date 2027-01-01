@@ -942,6 +942,18 @@ struct ShapeTriangleDistanceIndepImpl<S, Sphere<S>>
 };
 
 //==============================================================================
+template <typename S>
+struct ShapeTriangleDistanceIndepImpl<S, Halfspace<S>> {
+  static bool run(const GJKSolver_indep<S>& /*gjkSolver*/,
+                  const Halfspace<S>& s, const Transform3<S>& tf,
+                  const Vector3<S>& P1, const Vector3<S>& P2,
+                  const Vector3<S>& P3, S* dist, Vector3<S>* p1,
+                  Vector3<S>* p2) {
+    return detail::halfspaceTriangleDistance(s, tf, P1, P2, P3, dist, p1, p2);
+  }
+};
+
+//==============================================================================
 template<typename S, typename Shape>
 struct ShapeTransformedTriangleDistanceIndepImpl
 {
@@ -1031,6 +1043,21 @@ struct ShapeTransformedTriangleDistanceIndepImpl<S, Sphere<S>>
   {
     return detail::sphereTriangleDistance(
           s, tf1, P1, P2, P3, tf2, dist, p1, p2);
+  }
+};
+
+//==============================================================================
+template <typename S>
+struct ShapeTransformedTriangleDistanceIndepImpl<S, Halfspace<S>> {
+  static bool run(const GJKSolver_indep<S>& /*gjkSolver*/,
+                  const Halfspace<S>& s, const Transform3<S>& tf1,
+                  const Vector3<S>& P1, const Vector3<S>& P2,
+                  const Vector3<S>& P3, const Transform3<S>& tf2, S* dist,
+                  Vector3<S>* p1, Vector3<S>* p2) {
+    const Vector3<S> Q1 = tf2 * P1;
+    const Vector3<S> Q2 = tf2 * P2;
+    const Vector3<S> Q3 = tf2 * P3;
+    return detail::halfspaceTriangleDistance(s, tf1, Q1, Q2, Q3, dist, p1, p2);
   }
 };
 

@@ -148,9 +148,9 @@ typename NarrowPhaseSolver::S distance(
      && result.min_distance < static_cast<S>(0)
      && request.enable_signed_distance)
   {
-    if (std::is_same<NarrowPhaseSolver, detail::GJKSolver_libccd<S>>::value
-        && object_type1 == OT_GEOM && object_type2 == OT_GEOM)
-    {
+    if ((std::is_same<NarrowPhaseSolver, detail::GJKSolver_libccd<S>>::value ||
+         node_type1 == GEOM_HALFSPACE || node_type2 == GEOM_HALFSPACE) &&
+        object_type1 == OT_GEOM && object_type2 == OT_GEOM) {
       return res;
     }
 
